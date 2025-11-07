@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Coupling Efficiency Vs Seeing and AO-Corrected Modes</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 2px auto;
+            padding: 2px;
+        }
+        .container {
+            border: 1px solid #ccc;
+            padding: 20px;
+            border-radius: 5px;
+        }
+        .input-group {
+            margin: 2px 0;
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+        .input-group label {
+            width: 300px;
+        }
+        input, select {
+            padding: 3px;
+            margin: 5px;
+        }
+        button {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 3px;
+            cursor: pointer;
+            margin: 10px 0;
+        }
+        .results {
+            margin-top: 20px;
+            padding: 10px;
+            background: #f5f5f5;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>Coupling Efficiency Vs Seeing and AO-Corrected Modes</h2>
+        
+        <div class="input-group">
+            <label>Wavelength:</label>
+            <input type="number" id="wavelength" value="1550" step="1">
+            <select id="wavelength-unit">
+                <option value="1e-9">nm</option>
+                <option value="1e-6">μm</option>
+            </select>
+        </div>
+
+        <div class="input-group">
+            <label>Input Type:</label>
+            <select id="input-type" onchange="toggleInputs()">
+                <option value="seeing">Seeing (arcsec)</option>
+                <option value="r0">r₀ (cm)</option>
+            </select>
+            <input type="number" id="input-value"  value="2" step="0.5">
+        </div>
+
+        <div class="input-group">
+            <label>Telescope Aperture (D):</label>
+            <input type="number" id="aperture" value="30" step="1">
+            <span>cm</span>
+        </div>
+
+        <div class="input-group">
+            <label>Corrected Zernike Modes (J):</label>
+            <input type="number" id="zernike" value="3" min="1" max="65" step="1">
+        </div>
+
+        <button onclick="calculate()">Calculate</button>
+        
+        <div class="results">
+            <div id="r0-result"></div>
+            <div id="seeing-result"></div>
+            <div id="dr0-result"></div>
+            <div id="coupling-result"></div>
+            <div id="tiptilt-result"></div>
+        </div>
+    </div>
+
+    <script>
+        function toggleInputs() {
+            calculate();
+        }
+
+        function calculate() {
+            const wavelength = parseFloat(document.getElementById('wavelength').value) * 
+                             parseFloat(document.getElementById('wavelength-unit').value);
+            const inputValue = parseFloat(document.getElementById('input-value').value);
+            const inputType = document.getElementById('input-type').value;
+            const aperture = parseFloat(document.getElementById('aperture').value);
+            const zernike = parseFloat(document.getElementById('zernike').value);
+            
+            let r0, seeing, dr0;
+
+            if (inputType === 'seeing') {
+                seeing = inputValue;
+                r0 = 0.976 * wavelength / (seeing * Math.PI / (180 * 3600)) * 100; // convert to cm
+            } else {
+                r0 = inputValue;
+                seeing = 0.976 * wavelength / (r0/100) * 180 * 3600 / Math.PI;
+            }
+
+            dr0 = aperture/r0;
+			
+			            // Calculate tip/tilt angle using formula from paper
+            const tiptiltRad = Math.sqrt(0.18 * Math.pow(dr0, 5/3) * Math.pow(wavelength/(aperture/100), 2));
+            const tiptiltmRad = tiptiltRad * 1000;
+            const tiptiltDeg = tiptiltRad * 180 / Math.PI;
+            const tiptiltmDeg = tiptiltRad * 180 / Math.PI * 1000;
+            const tiptiltArcsec = tiptiltDeg * 3600;
+
+            // Calculate coupling efficiency using the formula from the paper
+            const Cj = 0.3 / Math.pow(zernike, 0.7); // Zernike fitting error coefficient
+            const eta_max = 0.8; // Maximum theoretical coupling efficiency
+            const coupling = eta_max * Math.exp(-0.5 * Cj * Math.pow(dr0, 5/3));
+
+            document.getElementById('r0-result').textContent = `r₀ = ${r0.toFixed(2)} cm`;
+            document.getElementById('seeing-result').textContent = `Seeing = ${seeing.toFixed(2)} arcsec`;
+            document.getElementById('dr0-result').textContent = `D/r₀ = ${dr0.toFixed(2)}`;
+            document.getElementById('coupling-result').textContent = 
+                `Estimated Coupling Efficiency = ${(coupling * 100).toFixed(1)}%`;
+			document.getElementById('tiptilt-result').textContent = 
+                `Tip/Tilt RMS = ${tiptiltArcsec.toFixed(2)} arcsec (${tiptiltmDeg.toFixed(4)} mdeg, ${tiptiltmRad.toFixed(4)} mrad)`;
+        }
+    </script>
+	<div class="explanation" style="margin-top: 1px; padding: 2px;">
+    <h3>About this Calculator</h3>
+    <p>This calculator helps analyze atmospheric turbulence effects and adaptive optics performance for free-space optical communications by:</p>
+    
+    <ul>
+        <li>Converting between seeing conditions and Fried parameter (r₀)</li>
+        <li>Calculating D/r₀ ratio for given telescope aperture</li>
+        <li>Estimating monomode fibre coupling efficiency based on:
+            <ul>
+                <li>Number of corrected Zernike modes (J)</li>
+                <li>Atmospheric turbulence strength (D/r₀)</li>
+                <li>Using the formula: η ≈ η_max exp(-½C_J(D/r₀)^(5/3))</li>
+            </ul>
+        </li>
+    </ul>
+
+    <p>The coupling efficiency calculations are based on theoretical and experimental results from Wang et al. (2018) "Performance analysis of an adaptive optics system for free-space optics communication through atmospheric turbulence" published in Scientific Reports.
+	
+	The tip-tilt angular deviation (α) of a wavefront due to atmospheric turbulence for a telescope with aperture D is expressed as:</p>
+	
+	
+<p>α = √(0.18 · (D/r₀)^(5/3) · (λ/D)²)</p>
+
+<p>This formula comes from Campaci's thesis "Tip-Tilt correction with Fast Refractive Modulator in a telescope" (University of Padova), which analyzes the relationship between atmospheric turbulence parameters and tip-tilt corrections required for optical systems.</p>
+
+	
+
+    <h4>Key Parameters:</h4>
+    <ul>
+        <li>Wavelength: Typically 1550nm for communications, 808nm for wavefront sensing</li>
+        <li>Seeing: Atmospheric turbulence measure in arcseconds</li>
+        <li>r₀: Fried parameter - coherence length of atmospheric turbulence</li>
+        <li>D: Telescope aperture diameter</li>
+        <li>J: Number of corrected Zernike modes</li>
+		    <li>D/r₀ is the normalized atmospheric turbulence strength</li>
+    <li>λ is the wavelength</li>
+    </ul>
+</div>
+
+</body>
+</html>
